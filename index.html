@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nejvytíženější letiště světa podle počtu cestujících (2012)</title>
+<meta name="description" content="Interaktivní mapa 25 letišť s nejvyšším počtem odbavených cestujících na světě v roce 2012. Proporcionální kruhy, data ACI.">
+<meta name="author" content="Natálie Lípová">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="lib/maplibre-gl.css">
+<style>
+/* VOICE: věcná kartografie, letecká navigace. IDEA: tištěná letecká mapa s legendou v rámu.
+   PICTURE: celá plocha je mapa; panel nese název, legendu a pořadí. COLOUR: navy #13315c, papír, oranž #e8601c jen pro výběr.
+   TYPE: Source Sans 3. LAYOUT: mapa přes celou obrazovku, panel vlevo, ovládání vpravo, na mobilu spodní list. */
+:root{color-scheme:light;--ink:#14202e;--muted:#5b6776;--line:#d9dee4;--paper:#fff;--navy:#13315c;--acc:#e8601c;--bg:#e9eef2}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.45 "Source Sans 3",system-ui,-apple-system,"Segoe UI",sans-serif}
+#map{position:fixed;inset:0}
+button{font:inherit;color:inherit}
+[hidden]{display:none!important}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="map" role="region" aria-label="Mapa nejvytíženějších letišť"></div>
+
+<style>
+#panel{position:fixed;left:12px;top:12px;width:340px;max-height:calc(100% - 64px);display:flex;flex-direction:column;background:var(--paper);border-radius:8px;box-shadow:0 1px 2px rgba(0,0,0,.12),0 6px 24px rgba(20,32,46,.14);z-index:2;overflow:hidden}
+#panel header{padding:16px 18px 12px;border-bottom:1px solid var(--line)}
+h1{font-size:22px;line-height:1.12;margin:0 0 6px;font-weight:700;text-wrap:balance;color:var(--navy)}
+.sub{margin:0;color:var(--muted);font-size:14px}
+.sub b{color:var(--ink);font-weight:600}
+#body{overflow-y:auto;padding:4px 18px 8px}
+h2{font-size:13px;font-weight:700;margin:14px 0 6px;color:var(--ink)}
+#legend .row{display:flex;align-items:center;gap:12px;margin:4px 0}
+#legend svg{flex:none;display:block}
+#legend .cap{font-size:13px;color:var(--muted)}
+#legend .lab{display:inline-grid;place-items:center;min-width:34px;height:20px;padding:0 4px;color:#14202e;text-shadow:0 0 2px #fff,0 0 2px #fff;background:#d9dee4;border-radius:3px;font-size:11px;font-weight:700;letter-spacing:.02em}
+#legend .regs{display:grid;gap:3px;margin:10px 0 4px}
+#legend .reg{display:grid;grid-template-columns:16px 1fr auto;align-items:center;gap:8px;font-size:14px}
+#legend .dot{width:14px;height:14px;border-radius:50%;border:1.5px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.15)}
+#legend .cnt{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+#legend .off{color:var(--muted);font-size:13px;font-style:italic}
+#rank{list-style:none;margin:0;padding:0}
+#rank button{display:grid;grid-template-columns:22px 36px 1fr auto;align-items:center;gap:6px;width:100%;min-height:34px;padding:3px 4px;border:0;border-radius:4px;background:none;cursor:pointer;text-align:left}
+#rank button:hover,#rank button.on{background:#eef2f7}
+#rank .n{color:var(--muted);font-size:13px;text-align:right}
+#rank .c{font-weight:700;font-size:13px;color:var(--navy)}
+#rank .t{display:flex;flex-direction:column;gap:2px;font-size:13px;line-height:1.15;overflow:hidden}
+#rank .t span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#rank .bar{display:block;height:5px;border-radius:3px;background:#8a96a3}
+#layers{display:grid;gap:6px;font-size:14px}
+#layers .chk{display:flex;align-items:center;gap:8px;min-height:32px;cursor:pointer}
+#layers input[type=checkbox]{width:18px;height:18px;accent-color:var(--navy);margin:0}
+#layers .sl{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);padding-left:26px}
+#layers input[type=range]{width:calc(100% - 26px);margin:0 0 4px 26px;accent-color:var(--navy)}
+#layers .off{opacity:.45}
+.seg{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);border-radius:6px;overflow:hidden;margin-top:2px}
+.seg button{min-height:36px;border:0;background:#fff;font-size:13px;cursor:pointer;padding:4px 6px}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-checked=true]{background:var(--navy);color:#fff;font-weight:600}
+#rank .v{font-size:13px;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+#panel footer{border-top:1px solid var(--line);padding:9px 18px 11px;font-size:12px;color:var(--muted);line-height:1.4}
+#panel footer a{color:var(--navy)}
+.linkbtn{border:0;background:none;padding:0;color:var(--navy);text-decoration:underline;cursor:pointer;font-size:12px}
+#toggle{display:none}
+@media (max-width:700px){
+ #panel{left:0;right:0;top:auto;bottom:0;width:auto;max-height:62%;border-radius:12px 12px 0 0}
+ #panel header{padding:10px 16px 8px;display:grid;grid-template-columns:1fr auto;gap:8px;align-items:start}
+ h1{font-size:18px}
+ .sub{font-size:13px}
+ #toggle{display:inline-flex;align-items:center;min-height:40px;padding:0 12px;border:1px solid var(--line);border-radius:6px;background:#fff;font-size:13px;font-weight:600;cursor:pointer}
+ #panel.closed #body,#panel.closed footer{display:none}
+ .maplibregl-ctrl-bottom-left,.maplibregl-ctrl-bottom-right{bottom:var(--sheet,0px)}
+}
+</style>
+<aside id="panel" aria-label="Název, legenda a pořadí">
+ <header>
+  <div>
+   <h1>Nejvytíženější letiště světa</h1>
+   <p class="sub"><b>25 letišť</b> s nejvíce odbavenými cestujícími · <b>svět</b> · rok <b>2012</b></p>
+  </div>
+  <button id="toggle" aria-expanded="false" aria-controls="body">Legenda</button>
+ </header>
+ <div id="body">
+  <h2>Legenda</h2>
+  <div id="legend" aria-live="polite"></div>
+  <h2>Vrstvy a zobrazení</h2>
+  <div id="layers">
+   <label class="chk"><input type="checkbox" id="lyrCircles" checked> Letiště – počet cestujících</label>
+   <label class="sl" for="opac">Průhlednost kruhů <output id="opacOut">25 %</output></label>
+   <input type="range" id="opac" min="0" max="90" step="5" value="25">
+   <label class="chk" id="lyrLabelsRow"><input type="checkbox" id="lyrLabels" checked> Kódy letišť IATA</label>
+   <div class="seg" role="radiogroup" aria-label="Barevné schéma">
+    <button type="button" role="radio" aria-checked="true" data-scheme="std">Standardní barvy</button>
+    <button type="button" role="radio" aria-checked="false" data-scheme="cvd">Pro poruchy barvocitu</button>
+   </div>
+  </div>
+  <h2>Pořadí podle počtu cestujících (mil.)</h2>
+  <ol id="rank"></ol>
+ </div>
+ <footer>
+  Autor: <span id="author">Natálie Lípová</span>, 2026 ·
+  Data: <a href="https://aci.aero/" target="_blank" rel="noopener">ACI</a> (2012), kódy IATA <a href="https://ourairports.com/data/" target="_blank" rel="noopener">OurAirports</a> ·
+  Podklad: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>, OpenMapTiles, OpenFreeMap ·
+  Licence mapy: <a href="https://creativecommons.org/licenses/by/4.0/deed.cs" target="_blank" rel="noopener">CC BY 4.0</a> ·
+  <button class="linkbtn" id="aboutBtn">O mapě a metodě</button>
+ </footer>
+</aside>
+
+<style>
+dialog{max-width:min(640px,calc(100% - 24px));max-height:calc(100% - 48px);border:0;border-radius:10px;padding:0;box-shadow:0 10px 40px rgba(0,0,0,.3);color:var(--ink)}
+dialog::backdrop{background:rgba(20,32,46,.45)}
+dialog .in{padding:22px 24px 18px;overflow-y:auto}
+dialog h2{font-size:20px;margin:0 0 8px;color:var(--navy)}
+dialog h3{font-size:15px;margin:16px 0 4px}
+dialog p,dialog li{font-size:15px;margin:4px 0}
+dialog ul{padding-left:20px;margin:4px 0}
+dialog table{border-collapse:collapse;width:100%;font-size:14px;margin-top:4px}
+dialog td,dialog th{border-bottom:1px solid var(--line);padding:5px 6px;text-align:left;vertical-align:top}
+dialog th{font-weight:600;width:32%}
+dialog .close{position:sticky;top:0;float:right;min-width:44px;min-height:44px;border:0;background:#fff;font-size:22px;cursor:pointer;border-radius:6px}
+</style>
+<dialog id="about" aria-labelledby="aboutTitle">
+ <div class="in">
+  <button class="close" aria-label="Zavřít">×</button>
+  <h2 id="aboutTitle">O mapě</h2>
+  <p>Mapa ukazuje 25 letišť, která v roce 2012 odbavila nejvíce cestujících (přílety, odlety a tranzit počítaný jednou).</p>
+  <h3>Metoda</h3>
+  <ul>
+   <li><b>Proporcionální kruhy:</b> plocha kruhu odpovídá počtu cestujících (poloměr ~ √hodnota). Absolutní škálování, bez tříd: data jsou kvantitativní, absolutní a vázaná na bod.</li>
+   <li><b>Napříč zoomy:</b> velikost kruhů roste s přiblížením, aby byly čitelné ve světovém i místním měřítku. Legenda se přepočítává podle aktuálního zoomu, takže kruhy v legendě mají vždy stejnou velikost jako v mapě.</li>
+   <li><b>Barva</b> rozlišuje světový region (kvalitativní stupnice, různé tóny při podobné sytosti), takže barva nenaznačuje pořadí. Velikost nese kvantitu.</li>
+   <li>Větší kruhy se kreslí pod menší, aby se v Evropě a USA žádný nezakryl. Kódy IATA se zobrazí jen tam, kde se nepřekrývají.</li>
+  </ul>
+  <h3>Zobrazení (projekce)</h3>
+  <p>Výchozí pohled je ve <b>Web Mercatoru</b>, protože jen tak je hned vidět všech 25 letišť ze tří kontinentů (glóbus ukáže jen jednu polokouli). Mercator zvětšuje plochy ve vysokých šířkách (Grónsko vypadá velké jako Afrika). Kruhy se ale kreslí v pixelech, takže zkreslení jejich velikost neovlivní, mění jen vzhled podkladu. Tlačítkem <b>Glóbus</b> se zobrazí mapa bez zkreslení ploch a vzdáleností, vhodná pro porovnání vzdáleností mezi letišti. Měřítko je <b>grafické a dynamické</b> a platí pro střed mapy, protože v Mercatoru se délky mění se zeměpisnou šířkou.</p>
+  <h3>Data a úpravy</h3>
+  <ul>
+   <li>Zdroj: soubor <code>locations.csv</code> z podkladů předmětu KGI/ACART (hodnoty odpovídají předběžnému žebříčku ACI za rok 2012).</li>
+   <li>Doplněny kódy IATA (nejbližší letiště v databázi OurAirports, public domain), opraven překlep „McCarren“ → McCarran, doplněna chybějící země u Singapuru, u Las Vegas prohozena prohozená URL fotografií, odkazy převedeny na https.</li>
+   <li>Názvy států se zobrazují česky přes <code>Intl.DisplayNames</code>.</li>
+  </ul>
+  <h3>Tiráž</h3>
+  <table>
+   <tr><th>Autor</th><td id="author2">Natálie Lípová</td></tr>
+   <tr><th>Data</th><td>ACI – Airports Council International (2012); OurAirports (public domain); Natural Earth (public domain, záložní podklad)</td></tr>
+   <tr><th>Podkladová mapa</th><td>OpenFreeMap Positron, © OpenMapTiles, © přispěvatelé OpenStreetMap (ODbL)</td></tr>
+   <tr><th>Fotografie</th><td>Wikimedia Commons, licence uvedena na stránce každého souboru (odkaz v bublině)</td></tr>
+   <tr><th>Reliéf (3D)</th><td>Terrain Tiles – Mapzen, AWS Open Data (různé zdroje, mj. SRTM)</td></tr>
+   <tr><th>Software</th><td>MapLibre GL JS 5.6 (BSD-3); vytvořeno s pomocí AI (Claude)</td></tr>
+   <tr><th>Licence mapy</th><td>CC BY 4.0</td></tr>
+  </table>
+  <h3>Checklist pravidel</h3>
+  <table>
+   <tr><th>Název (co, kde, kdy)</th><td>&lt;title&gt; i nadpis: 25 nejvytíženějších letišť · svět · 2012</td></tr>
+   <tr><th>Tiráž / metadata</th><td>autor, zdroje, licence v patičce a zde</td></tr>
+   <tr><th>Měřítko</th><td>grafické, dynamické, nikdy číselné</td></tr>
+   <tr><th>Legenda</th><td>přístupná vždy, generovaná z aktivních vrstev, přizpůsobuje se měřítku i průhlednosti a barevnému schématu</td></tr>
+   <tr><th>Metoda</th><td>proporcionální kruhy pro absolutní data, funkční napříč zoomy</td></tr>
+   <tr><th>Barvy</th><td>kvalitativní paleta pro region (nominální znak), velikost pro kvantitu; tlumený šedý podklad, výběr zvýrazněn tmavým obrysem</td></tr>
+   <tr><th>Porucha barvocitu</th><td>přepínač na paletu Okabe–Ito, rozlišitelnou při všech běžných typech poruch barvocitu</td></tr>
+   <tr><th>Typografie</th><td>hierarchie nadpis → podnadpis → legenda → popisky; popisky s jemným bílým halo; podklad česky a tlumeně</td></tr>
+   <tr><th>Mapové pole</th><td>mapa přes celou obrazovku, panel je jen překryv</td></tr>
+   <tr><th>Výchozí pohled</th><td>tlačítko Home (vrátí i 2D a nulový náklon)</td></tr>
+   <tr><th>Vrstvy</th><td>zapínání a vypínání tematických vrstev + posuvník průhlednosti</td></tr>
+   <tr><th>2D / 3D</th><td>přepínač 3D: reliéf terénu s převýšením a náklon mapy</td></tr>
+   <tr><th>UI prvky</th><td>jen nezbytné, jednotný vzhled</td></tr>
+   <tr><th>Web Mercator</th><td>symboly v pixelech, přepínač na glóbus, měřítko platí pro střed</td></tr>
+   <tr><th>Plynulé načítání</th><td>vektorové dlaždice, malá data (15 kB), knihovna přibalená, bez API klíčů</td></tr>
+   <tr><th>Responzivita</th><td>na mobilu se panel mění ve sbalitelný spodní list</td></tr>
+  </table>
+ </div>
+</dialog>
+
+<style>
+.maplibregl-popup-content{padding:0;border-radius:8px;overflow:hidden;font-size:14px;box-shadow:0 6px 24px rgba(20,32,46,.25)}
+.pop img{display:block;width:100%;height:130px;object-fit:cover;background:#dfe5ea}
+.pop .tx{padding:10px 14px 12px}
+.pop h3{margin:0 0 2px;font-size:16px;line-height:1.2;color:var(--navy)}
+.pop .pl{color:var(--muted);margin:0 0 8px}
+.pop .big{font-size:24px;font-weight:700;line-height:1;margin:0}
+.pop .big small{font-size:13px;font-weight:400;color:var(--muted)}
+.pop .meta{margin:6px 0 0;font-size:13px;color:var(--muted)}
+.pop .note{margin:8px 0 0;font-size:13px;background:#fff4ec;border-left:3px solid var(--acc);padding:5px 8px}
+.pop a{color:var(--navy);font-size:12px}
+.maplibregl-popup-close-button{width:32px;height:32px;font-size:20px;background:rgba(255,255,255,.85);border-radius:0 8px 0 6px}
+.ctl-btn{display:grid!important;place-items:center}
+.ctl-btn svg{width:18px;height:18px}
+#proj,#d3{width:auto!important;min-width:29px;padding:0 8px;font-size:12px;font-weight:600}
+#loading{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);background:#fff;padding:10px 16px;border-radius:6px;box-shadow:0 2px 10px rgba(0,0,0,.15);z-index:3;font-size:14px}
+</style>
+<div id="loading" role="status">Načítám mapu…</div>
+
+<script src="lib/maplibre-gl.js"></script>
+<script src="data/letiste_top25_2012.js"></script>
+<script>
+{
+/* ===== Konfigurace ===== */
+const AUTOR = 'Natálie Lípová';
+const BASEMAP = 'https://tiles.openfreemap.org/styles/positron';
+const BOUNDS = [[-125,-8],[142,54]];   // obálka dat + okraj
+const PAD = () => innerWidth < 700 ? {top:20,bottom:(panel.offsetHeight||90)+20,left:20,right:60} : {top:40,bottom:40,left:panel.offsetWidth+40,right:70};
+const REGIONS = [   // pořadí = pořadí v legendě
+  {id:'na', name:'Severní Amerika',      iso:['US']},
+  {id:'eu', name:'Evropa',               iso:['GB','FR','DE','NL','ES','TR']},
+  {id:'ea', name:'Východní Asie',        iso:['CN','HK','JP']},
+  {id:'se', name:'Jihovýchodní Asie',    iso:['ID','TH','SG']},
+  {id:'me', name:'Blízký východ',        iso:['AE']}];
+const SCHEMES = {
+  std:{na:'#e4572e', eu:'#3f5bd9', ea:'#f2a541', se:'#1f9e89', me:'#9b4dca', sel:'#14202e'},   // výrazná kvalitativní paleta
+  cvd:{na:'#D55E00', eu:'#0072B2', ea:'#E69F00', se:'#009E73', me:'#CC79A7', sel:'#000000'}    // Okabe–Ito: rozlišitelná při všech typech poruch barvocitu
+};
+const regionOf = iso => (REGIONS.find(r=>r.iso.includes(iso))||{}).id;
+const colorExpr = () => ['match',['get','reg'], ...REGIONS.flatMap(r=>[r.id, SC[r.id]]), '#888888'];
+let SC = SCHEMES.std, opacity = 0.75;
+// poloměr = k(zoom) * sqrt(mil. cestujících); stejná funkce kreslí mapu i legendu
+const KSTOPS = [[1,1.6],[4,2.8],[8,5]];
+const kAt = z => { if (z<=KSTOPS[0][0]) return KSTOPS[0][1];
+  for (let i=1;i<KSTOPS.length;i++){const [z1,k1]=KSTOPS[i-1],[z2,k2]=KSTOPS[i]; if (z<=z2) return k1+(k2-k1)*(z-z1)/(z2-z1);}
+  return KSTOPS.at(-1)[1]; };
+const radiusExpr = ['interpolate',['linear'],['zoom'], ...KSTOPS.flatMap(([z,k])=>[z,['*',k,['sqrt',['get','pax']]]])];
+
+document.getElementById('author').textContent = AUTOR;
+document.getElementById('author2').textContent = AUTOR;
+
+const cs = new Intl.NumberFormat('cs',{minimumFractionDigits:2,maximumFractionDigits:2});
+const cs1 = new Intl.NumberFormat('cs',{maximumFractionDigits:0});
+let regionName = iso => iso;
+try { const dn = new Intl.DisplayNames(['cs'],{type:'region'}); regionName = iso => dn.of(iso) || iso; } catch(e) {}
+
+/* ===== Podkladová mapa: OpenFreeMap, při nedostupnosti záložní Natural Earth ===== */
+async function loadBasemap(){
+  try {
+    const ctl = new AbortController(); const t = setTimeout(()=>ctl.abort(), 6000);
+    const r = await fetch(BASEMAP,{signal:ctl.signal}); clearTimeout(t);
+    if (!r.ok) throw new Error(r.status);
+    const s = await r.json();
+    s.layers = s.layers.filter(l => l.id !== 'airport');     // bez letištních ikon podkladu – nesoupeří s tematickou vrstvou
+    for (const l of s.layers) if (l.type==='symbol' && /^(label_|water_name)/.test(l.id)) {   // české názvy, tlumené popisky podkladu
+      l.layout['text-field'] = ['coalesce',['get','name:cs'],['get','name:latin'],['get','name']];
+      l.paint = {...(l.paint||{}), 'text-color': /water/.test(l.id) ? '#8fa6b8' : '#7d8792'};
+    }
+    const font = s.layers.find(l => (l.layout?.['text-font']||[]).some(f=>/Bold/.test(f)))?.layout['text-font'] || ['Noto Sans Bold'];
+    return {style:s, font, full:true};
+  } catch(e) {
+    await new Promise(res => { const sc = document.createElement('script'); sc.src = 'data/countries.js'; sc.onload = sc.onerror = res; document.head.append(sc); });
+    return {full:false, font:null, style:{version:8,sources:{ne:{type:'geojson',data:window.NE_COUNTRIES || {type:'FeatureCollection',features:[]},attribution:'Natural Earth'}},
+      layers:[{id:'bg',type:'background',paint:{'background-color':'#dce6ee'}},
+              {id:'land',type:'fill',source:'ne',paint:{'fill-color':'#f6f5f1'}},
+              {id:'border',type:'line',source:'ne',paint:{'line-color':'#c3c9d0','line-width':0.6}}]}};
+  }
+}
+
+const panel = document.getElementById('panel');
+const legendEl = document.getElementById('legend');
+const rankEl = document.getElementById('rank');
+let map, data, base, selected = null, popup;
+
+/* ===== Legenda generovaná z aktivních vrstev ===== */
+const LEGEND = {
+  'ap-circles': () => {
+    const k = kAt(map.getZoom()), vals = [40,60,90], rs = vals.map(v=>k*Math.sqrt(v));
+    const H = Math.ceil(rs[2]*2)+2; let x = 14, out = '';
+    vals.forEach((v,i)=>{ const r = rs[i], cx = x + r;
+      out += `<circle cx="${cx}" cy="${H-1-r}" r="${r}" fill="#8a96a3" fill-opacity="${opacity}" stroke="#fff" stroke-width="1.2"/>`
+           + `<text x="${cx}" y="${H+15}" text-anchor="middle" font-size="12" fill="#14202e">${v} mil.</text>`;
+      x += 2*r + 22; });
+    return `<div class="row"><svg width="${Math.ceil(x)}" height="${H+20}" aria-hidden="true">${out}</svg></div>
+      <div class="cap">Plocha kruhu odpovídá počtu cestujících za rok 2012 (mil.). Velikost kruhů v legendě se mění s přiblížením stejně jako v mapě.</div>
+      <div class="regs">${REGIONS.map(r=>{ const fs = data.features.filter(f=>f.properties.reg===r.id);
+        const sum = fs.reduce((a,f)=>a+f.properties.pax,0);
+        return `<div class="reg"><span class="dot" style="background:${SC[r.id]};opacity:${Math.max(opacity,.35)}"></span><span>${r.name}</span><span class="cnt">${fs.length} · ${cs1.format(sum)} mil.</span></div>`; }).join('')}</div>
+      <div class="cap">Barva = světový region; vpravo počet letišť a jejich součet cestujících.</div>`;
+  },
+  'hillshade': () => `<div class="row"><svg width="34" height="20" aria-hidden="true"><defs><linearGradient id="hs" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#7a8794"/></linearGradient></defs><rect width="34" height="20" rx="3" fill="url(#hs)"/></svg><span class="cap">stínovaný reliéf terénu (3D, převýšení 1,5×)</span></div>`,
+  'ap-labels': () => `<div class="row"><span class="lab">ATL</span><span class="cap">kód letiště IATA (zobrazen, kde se nepřekrývá)</span></div>`
+};
+function renderLegend(){
+  const z = map.getZoom();
+  const parts = Object.keys(LEGEND).filter(id => {
+    const l = map.getLayer(id); if (!l) return false;
+    return map.getLayoutProperty(id,'visibility') !== 'none' && z >= (l.minzoom ?? 0) && z < (l.maxzoom ?? 24);
+  }).map(id => LEGEND[id]());
+  legendEl.innerHTML = parts.join('') || '<p class="off">V tomto přiblížení není aktivní žádná tematická vrstva.</p>';
+}
+
+/* ===== Pořadí (seznam) ===== */
+function renderRank(){
+  const max = Math.max(...data.features.map(f=>f.properties.pax));
+  rankEl.innerHTML = '';
+  for (const f of data.features){
+    const p = f.properties, li = document.createElement('li'), b = document.createElement('button');
+    b.dataset.rank = p.rank;
+    b.setAttribute('aria-label', `${p.rank}. ${p.name}, ${cs.format(p.pax)} milionu cestujících`);
+    const n = el('span','n',p.rank+'.'), c = el('span','c',p.iata), t = el('span','t'), v = el('span','v',cs.format(p.pax));
+    const nm = el('span','',`${p.city}, ${regionName(p.iso)}`), bar = el('span','bar'); bar.style.width = (p.pax/max*100)+'%'; bar.dataset.reg = p.reg;
+    t.append(nm,bar); b.append(n,c,t,v); li.append(b); rankEl.append(li);
+    b.addEventListener('click',()=>select(p.rank,true));
+    b.addEventListener('mouseenter',()=>hover(p.rank)); b.addEventListener('mouseleave',()=>hover(null));
+  }
+}
+function colorBars(){ rankEl.querySelectorAll('.bar').forEach(b=>b.style.background = SC[b.dataset.reg]); }
+function el(tag,cls,txt){const e=document.createElement(tag); if(cls) e.className=cls; if(txt!=null) e.textContent=txt; return e;}
+
+/* ===== Výběr a bublina ===== */
+let hovered = null;
+function hover(rank){
+  if (hovered!=null) map.setFeatureState({source:'ap',id:hovered},{hover:false});
+  hovered = rank; if (rank!=null) map.setFeatureState({source:'ap',id:rank},{hover:true});
+}
+function commonsPage(url){
+  try { const parts = new URL(url).pathname.split('/'); const i = parts.indexOf('thumb');
+    const file = i>=0 ? parts[i+3] : parts.at(-1);
+    return 'https://commons.wikimedia.org/wiki/File:'+file; } catch(e){ return 'https://commons.wikimedia.org/'; }
+}
+function select(rank, fly){
+  const f = data.features.find(x=>x.properties.rank===rank); if (!f) return;
+  if (selected!=null) map.setFeatureState({source:'ap',id:selected},{sel:false});
+  selected = rank; map.setFeatureState({source:'ap',id:rank},{sel:true});
+  rankEl.querySelectorAll('button').forEach(b=>b.classList.toggle('on', +b.dataset.rank===rank));
+  const p = f.properties, box = el('div','pop');
+  const img = document.createElement('img'); img.alt = 'Fotografie: '+p.name; img.loading='lazy'; img.src = p.thumb;
+  img.onerror = () => { if (img.src!==p.img && p.img) img.src = p.img; else img.remove(); };
+  const tx = el('div','tx');
+  tx.append(el('h3','',p.name), el('p','pl',`${p.city}, ${regionName(p.iso)} · IATA ${p.iata}`));
+  const big = el('p','big',cs.format(p.pax)+' '); big.append(el('small','','mil. cestujících v roce 2012')); tx.append(big);
+  tx.append(el('p','meta',`${p.rank}. místo z 25`));
+  if (p.note) tx.append(el('p','note',p.note));
+  const a = el('a','','Foto a licence: Wikimedia Commons'); a.href = commonsPage(p.img||p.thumb); a.target='_blank'; a.rel='noopener';
+  const ap = el('p','meta'); ap.append(a); tx.append(ap);
+  box.append(img,tx);
+  popup?.remove();
+  popup = new maplibregl.Popup({maxWidth:'290px',offset:kAt(map.getZoom())*Math.sqrt(p.pax)*0.7,focusAfterOpen:false})
+    .setLngLat(f.geometry.coordinates).setDOMContent(box).addTo(map);
+  popup.on('close',()=>{ if (selected===rank){ map.setFeatureState({source:'ap',id:rank},{sel:false}); selected=null;
+    rankEl.querySelectorAll('button.on').forEach(b=>b.classList.remove('on')); }});
+  if (fly) map.flyTo({center:f.geometry.coordinates, zoom:Math.max(map.getZoom(),4.5), essential:true});
+  if (innerWidth<700) setSheet(false);
+}
+
+/* ===== Výchozí pohled: všechna data; na úzkém displeji Mercator neukáže celý svět, proto střed na Atlantik (USA + Evropa) ===== */
+function goHome(anim){
+  const cam = map.cameraForBounds(BOUNDS,{padding:PAD()});
+  if (innerWidth < 700) { cam.center = [-30,32]; }
+  map.easeTo({...cam, bearing:0, pitch:0, duration: anim?1000:0, essential:true});
+}
+
+/* ===== Vrstvy: zapnutí, průhlednost, barevné schéma ===== */
+function opacExpr(){ return ['case',['boolean',['feature-state','sel'],false],Math.max(opacity,.9),['boolean',['feature-state','hover'],false],Math.min(opacity+.25,1),opacity]; }
+function strokeExpr(){ return ['case',['boolean',['feature-state','sel'],false],SC.sel,['boolean',['feature-state','hover'],false],SC.sel,'#ffffff']; }
+const $ = id => document.getElementById(id);
+function setVis(id,on){ if (map.getLayer(id)) map.setLayoutProperty(id,'visibility',on?'visible':'none'); renderLegend(); }
+$('lyrCircles').addEventListener('change',e=>{ setVis('ap-circles',e.target.checked); if (!e.target.checked) popup?.remove();
+  $('opac').disabled = !e.target.checked; $('opac').previousElementSibling.classList.toggle('off',!e.target.checked); });
+$('lyrLabels').addEventListener('change',e=>setVis('ap-labels',e.target.checked));
+$('opac').addEventListener('input',e=>{ const t = +e.target.value; opacity = 1 - t/100; $('opacOut').textContent = t+' %';
+  map.setPaintProperty('ap-circles','circle-opacity',opacExpr()); renderLegend(); });
+document.querySelectorAll('.seg button').forEach(b=>b.addEventListener('click',()=>{
+  SC = SCHEMES[b.dataset.scheme];
+  document.querySelectorAll('.seg button').forEach(x=>x.setAttribute('aria-checked', x===b));
+  map.setPaintProperty('ap-circles','circle-color',colorExpr());
+  map.setPaintProperty('ap-circles','circle-stroke-color',strokeExpr());
+  colorBars();
+  renderLegend(); }));
+
+/* ===== 2D / 3D: reliéf terénu (Terrain Tiles, AWS Open Data) + náklon ===== */
+let is3d = false;
+function set3D(on){
+  is3d = on;
+  if (on){
+    if (globe){ globe = false; map.setProjection({type:'mercator'}); projUpd(); }
+    if (!map.getSource('dem')) {
+      map.addSource('dem',{type:'raster-dem',encoding:'terrarium',tileSize:256,maxzoom:13,
+        tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],
+        attribution:'Reliéf: Terrain Tiles (Mapzen, AWS Open Data)'});
+      map.addLayer({id:'hillshade',type:'hillshade',source:'dem',paint:{'hillshade-exaggeration':0.35,'hillshade-shadow-color':'#7a8794'}},'ap-circles');
+    }
+    map.setLayoutProperty('hillshade','visibility','visible');
+    map.setTerrain({source:'dem',exaggeration:1.5});
+    map.easeTo({pitch:60, zoom:Math.max(map.getZoom(),5), duration:1200});
+  } else {
+    map.setTerrain(null);
+    if (map.getLayer('hillshade')) map.setLayoutProperty('hillshade','visibility','none');
+    map.easeTo({pitch:0, duration:800});
+  }
+  d3btn.textContent = on ? '2D' : '3D';
+  d3btn.title = on ? 'Přepnout do 2D (bez náklonu a reliéfu)' : 'Přepnout do 3D (reliéf terénu a náklon)';
+  d3btn.setAttribute('aria-label', d3btn.title); d3btn.setAttribute('aria-pressed', on);
+}
+let d3btn, projUpd = ()=>{};
+class D3Ctl{ onAdd(m){ const d=el('div','maplibregl-ctrl maplibregl-ctrl-group'); d3btn=el('button','ctl-btn'); d3btn.id='d3'; d3btn.type='button';
+  d3btn.onclick=()=>set3D(!is3d); d.append(d3btn); setTimeout(()=>{ d3btn.textContent='3D'; d3btn.title='Přepnout do 3D (reliéf terénu a náklon)'; d3btn.setAttribute('aria-label',d3btn.title); d3btn.setAttribute('aria-pressed',false); }); return d; } onRemove(){} }
+
+/* ===== Vlastní ovládací prvky ===== */
+class HomeCtl{ onAdd(m){ const d=el('div','maplibregl-ctrl maplibregl-ctrl-group'), b=el('button','ctl-btn');
+  b.type='button'; b.title='Výchozí pohled'; b.setAttribute('aria-label','Výchozí pohled');
+  b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="2" stroke-linejoin="round"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/></svg>';
+  b.onclick=()=>{ popup?.remove(); if (is3d) set3D(false); goHome(true); }; d.append(b); return d; } onRemove(){} }
+let globe = false;
+class ProjCtl{ onAdd(m){ const d=el('div','maplibregl-ctrl maplibregl-ctrl-group'), b=el('button','ctl-btn'); b.id='proj'; b.type='button';
+  const upd=()=>{ b.textContent = globe ? 'Mercator' : 'Glóbus'; b.title = globe ? 'Přepnout na Web Mercator' : 'Přepnout na glóbus (bez zkreslení ploch)';
+    b.setAttribute('aria-label', b.title); };
+  projUpd = upd;
+  b.onclick=()=>{ if (is3d) set3D(false); globe=!globe; m.setProjection({type: globe?'globe':'mercator'}); upd(); }; upd(); d.append(b); return d; } onRemove(){} }
+
+/* ===== Mobilní spodní list ===== */
+const toggle = document.getElementById('toggle');
+function setSheet(open){ panel.classList.toggle('closed',!open); toggle.setAttribute('aria-expanded',open); toggle.textContent = open?'Skrýt':'Legenda';
+  document.documentElement.style.setProperty('--sheet', panel.offsetHeight+'px'); }
+toggle.addEventListener('click',()=>setSheet(panel.classList.contains('closed')));
+if (innerWidth<700) setSheet(false);
+
+/* ===== O mapě ===== */
+const dlg = document.getElementById('about');
+document.getElementById('aboutBtn').addEventListener('click',()=>dlg.showModal());
+dlg.querySelector('.close').addEventListener('click',()=>dlg.close());
+dlg.addEventListener('click',e=>{ if (e.target===dlg) dlg.close(); });
+
+/* ===== Start ===== */
+(async () => {
+  const b = await loadBasemap(), d = window.LETISTE_DATA;
+  base = b; data = d;
+  data.features.forEach(f => { f.id = f.properties.rank; f.properties.reg = f.properties.reg || regionOf(f.properties.iso); });
+  map = new maplibregl.Map({container:'map', style:base.style, center:[20,25], zoom:1, minZoom:-1, maxZoom:16,
+    attributionControl:{compact:true}, maxPitch:70});
+  map.addControl(new maplibregl.NavigationControl({visualizePitch:false}),'top-right');
+  map.addControl(new HomeCtl(),'top-right');
+  map.addControl(new ProjCtl(),'top-right');
+  map.addControl(new D3Ctl(),'top-right');
+  map.addControl(new maplibregl.ScaleControl({unit:'metric',maxWidth:120}),'bottom-left');
+  map.on('load',()=>{
+    map.addSource('ap',{type:'geojson',data,attribution:'Data: ACI 2012, OurAirports'});
+    map.addLayer({id:'ap-circles',type:'circle',source:'ap',paint:{
+      'circle-radius':radiusExpr,
+      'circle-color':colorExpr(),
+      'circle-opacity':opacExpr(),
+      'circle-stroke-color':strokeExpr(),
+      'circle-stroke-width':['case',['boolean',['feature-state','sel'],false],3,['boolean',['feature-state','hover'],false],2.5,1.3]},
+      layout:{'circle-sort-key':['-',['get','pax']]}});
+    if (base.full) map.addLayer({id:'ap-labels',type:'symbol',source:'ap',layout:{
+      'text-field':['get','iata'],'text-font':base.font,'text-size':['interpolate',['linear'],['zoom'],2,10,6,13],
+      'symbol-sort-key':['-',['get','pax']],'text-allow-overlap':false,'text-padding':1},
+      paint:{'text-color':'#14202e','text-halo-color':'rgba(255,255,255,.9)','text-halo-width':1.2,'text-halo-blur':0.3}});
+    map.on('mousemove','ap-circles',e=>{ map.getCanvas().style.cursor='pointer'; hover(e.features[0].id); });
+    map.on('mouseleave','ap-circles',()=>{ map.getCanvas().style.cursor=''; hover(null); });
+    map.on('click','ap-circles',e=>select(e.features[0].id,false));
+    map.on('zoom',renderLegend); map.once('idle',renderLegend);
+    goHome(false);
+    if (!base.full) $('lyrLabelsRow').hidden = true;
+    renderRank(); colorBars(); renderLegend();
+    document.getElementById('loading').remove();
+  });
+  addEventListener('keydown',e=>{ if (e.key==='Escape') popup?.remove(); });
+  window.__map = map;
+})().catch(err => { document.getElementById('loading').textContent = 'Mapu se nepodařilo načíst: '+err.message; });
+}
+</script>
+</body>
+</html>
